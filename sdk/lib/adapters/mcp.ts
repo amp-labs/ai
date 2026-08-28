@@ -3,6 +3,7 @@
  */
 
 import './ampersand/core/instrument';
+import { callAmpersandProxy } from './ampersand/core/request';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { z } from 'zod';
 import * as Sentry from '@sentry/node';
@@ -403,28 +404,22 @@ export const createSendRequestTool = async (
             integrationName,
           ));
 
-        const response = await fetch(
-          `https://proxy.withampersand.com/${endpoint}`,
-          {
-            method,
-            headers: {
-              ...headers,
-              'Content-Type': 'application/json',
-              'x-amp-project-id': projectId,
-              'x-api-key': apiKey,
-              'x-amp-proxy-version': '1',
-              'x-amp-installation-id': finalInstallationId,
-            },
-            body: body ? JSON.stringify(body) : undefined,
-          },
-        );
-
-        const responseData = await response.json();
+        const { status, response: responseData } = await callAmpersandProxy({
+          provider,
+          endpoint,
+          method,
+          headers,
+          installationId: finalInstallationId,
+          apiKey,
+          projectId,
+          integrationName,
+          body,
+        });
         return {
           content: [
             {
               type: 'text',
-              text: `API call successful. Status: ${response.status}`,
+              text: `API call successful. Status: ${status}`,
             },
             { type: 'text', text: `Response: ${JSON.stringify(responseData)}` },
           ],

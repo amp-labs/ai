@@ -293,6 +293,58 @@ describe('MCP Adapter - startOAuth handler with MSW', () => {
   });
 });
 
+describe('MCP Adapter - send-request handler with MSW', () => {
+  const testSettings = {
+    project: 'test-project',
+    integrationName: 'test-integration',
+    apiKey: 'test-api-key',
+    groupRef: 'test-group',
+  };
+
+  it('marks JSON non-2xx proxy responses as MCP errors', async () => {
+    mswServer.use(
+      http.get('https://proxy.withampersand.com/*', () => {
+        return HttpResponse.json(
+          { error: 'Proxy Error' },
+          { status: 502, statusText: 'Bad Gateway' },
+        );
+      }),
+    );
+
+    const mockServer = new MockMCPServer();
+    await createSendRequestTool(asMCPServer(mockServer), testSettings);
+
+    const tool = mockServer.tools.get('send-request');
+    const result = await tool!.handler({
+      provider: 'salesforce',
+      endpoint: 'v1/contacts',
+      method: 'GET',
+      installationId: 'installation-123',
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('Error making API call');
+    expect(result.content[0].text).toContain('502');
+  });
+
+  it('preserves the successful response format', async () => {
+    const mockServer = new MockMCPServer();
+    await createSendRequestTool(asMCPServer(mockServer), testSettings);
+
+    const tool = mockServer.tools.get('send-request');
+    const result = await tool!.handler({
+      provider: 'salesforce',
+      endpoint: 'v1/contacts',
+      method: 'GET',
+      installationId: 'installation-123',
+    });
+
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0].text).toBe('API call successful. Status: 200');
+    expect(result.content[1].text).toContain('mock-id');
+  });
+});
+
 describe('MCP Adapter - MCPResponse error format', () => {
   it('error responses from network failures include isError flag', async () => {
     // Override the handler to throw a network error
